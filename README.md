@@ -2,7 +2,7 @@
 
 Windows 上的花再 Halo PixelBar A160 桌面控制台。空闲时显示像素壁纸，网易云播放时用音箱自带的换句动画显示歌词，Codex 工作时可以显示任务状态。屏幕内容和氛围灯可以分别设置。
 
-[下载 Windows x64 便携版](https://github.com/LBL521/PixelBarStudio/releases/latest) · [操作手册](V2/README.md) · [稳定性与内存复测](V2/memory-check/README.md)
+[下载 Windows x64 便携版](https://github.com/LBL521/PixelBarStudio/releases/latest) · [MIT 许可证](LICENSE) · [操作手册](V2/README.md) · [稳定性与内存复测](V2/memory-check/README.md)
 
 ![智能场景主界面](V2/预览/智能场景.png)
 
@@ -66,4 +66,8 @@ Windows 上的花再 Halo PixelBar A160 桌面控制台。空闲时显示像素�
 - 联网歌词按歌曲编号请求网易云接口。可以关闭联网歌词或使用本地 LRC。歌曲识别和进度取决于播放器提供的数据。
 - 律动采样默认音频输出，屏幕取色读取缩小后的画面。采样数据在本机处理，不保存或上传。
 
-本项目为非官方个人工具。详见[协议与项目参考](REFERENCES.md)及[第三方许可](THIRD_PARTY.txt)。角色图案等素材请仅在获授权的范围内使用。
+## 开源许可
+
+原创程序代码采用 [MIT 许可证](LICENSE)，允许使用、修改、分发和商用，请保留版权与许可声明。第三方代码遵循各自的许可证，角色形象和美术素材不包含在本项目的 MIT 授权中。详见[版权与素材说明](NOTICE.md)、[第三方许可](THIRD_PARTY.txt)和[协议参考](REFERENCES.md)。
+
+本项目为非官方个人工具。
