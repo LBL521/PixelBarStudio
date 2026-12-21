@@ -1,0 +1,26 @@
+# Machine-specific state and build products
+*.exe
+*.pdb
+*.dll
+*.lnk
+*.zip
+*.log
+*.csv
+*.jsonl
+*.sqlite*
+*.db
+*.user
+.env*
+*.bak
+*.tmp
+*.txt
+!THIRD_PARTY.txt
+bin/
+obj/
+dist/
+.vs/
+.vscode/
+.codex/
+*.jpg
+*.jpeg
+绫波丽-原画.png
