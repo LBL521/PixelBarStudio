@@ -15,6 +15,7 @@
 *.tmp
 *.txt
 !THIRD_PARTY.txt
+!rust/DEPENDENCY-LICENSES.txt
 bin/
 obj/
 dist/

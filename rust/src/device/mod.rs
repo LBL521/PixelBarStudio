@@ -1,5 +1,7 @@
-//! Windows I/O boundary for the status monitor and the one-shot probe.
+//! Windows I/O boundary for the guarded scene controller and one-shot status probe.
+mod control;
 mod hid;
+pub(crate) use control::{Controller, Display, Outcome};
 
 use pixelbar_core::monitor::{Fault, Snapshot};
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
@@ -26,11 +28,15 @@ pub(super) fn reserve(name: &[u16]) -> Result<Option<OwnedHandle>, Fault> {
     }
 }
 
-pub(super) fn read() -> Result<Snapshot, Fault> {
+fn transaction() -> Result<OwnedHandle, Fault> {
     let guard: Vec<u16> = r"Local\PixelBarRustA160.Query"
         .encode_utf16()
         .chain([0])
         .collect();
-    let _lock = reserve(&guard)?.ok_or(Fault::Busy)?;
+    reserve(&guard)?.ok_or(Fault::Busy)
+}
+
+pub(super) fn read() -> Result<Snapshot, Fault> {
+    let _lock = transaction()?;
     hid::read()
 }

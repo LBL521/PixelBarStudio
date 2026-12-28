@@ -1,4 +1,4 @@
-//! A160 status queries. All I/O uses a fresh shared handle, never a settings command.
+//! Typed A160 commands only. Each transaction opens and closes one shared interface.
 use pixelbar_core::{
     monitor::{Fault, Snapshot},
     protocol,
@@ -41,12 +41,70 @@ use windows_sys::{
 
 type Report = [u8; 64];
 
-#[repr(u8)]
-#[derive(Clone, Copy)]
-enum Query {
-    Screen = 0xee,
-    Lamp = 0x6a,
-    Volume = 0x66,
+/// Private, finite set of commands. Never accept arbitrary operations or payloads.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Command<'a> {
+    Screen,
+    Lamp,
+    Volume,
+    Text(u8),
+    WriteText(u8, &'a [u8]),
+    Select([u8; 3], [u8; 3]),
+    Overlay([u8; 3], [u8; 3]),
+    Light([u8; 7]),
+}
+
+/// Known A160 clock, gallery, spectrum and text addresses. Reject unknown
+/// slots before acquiring a display we could not safely restore.
+pub(super) fn valid_address(address: &[u8]) -> bool {
+    matches!(
+        address,
+        [1, 0, 0..=10] | [1, 1..=7, 0..=15] | [1, 8, 0..=3] | [2, 0..=1, 0..=3]
+    )
+}
+
+impl Command<'_> {
+    pub(super) fn report(self) -> Result<Report, Fault> {
+        use Command::*;
+        match self {
+            Screen => protocol::frame(0xee, &[]),
+            Lamp => protocol::frame(0x6a, &[]),
+            Volume => protocol::frame(0x66, &[]),
+            Text(channel @ (0 | 14)) => protocol::frame(0xe7, &[channel]),
+            WriteText(channel @ (0 | 14), bytes) if bytes.len() <= 48 => {
+                let mut payload = [0; 50];
+                payload[0] = channel;
+                payload[1] = bytes.len() as u8;
+                payload[2..2 + bytes.len()].copy_from_slice(bytes);
+                protocol::frame(0xe8, &payload[..2 + bytes.len()])
+            }
+            Select([r, g, b], address @ [mode, cat, id]) if valid_address(&address) => {
+                let source = if mode == 1 && (1..=7).contains(&cat) {
+                    2
+                } else {
+                    1
+                };
+                protocol::frame(0xef, &[source, r, g, b, 0, mode, cat, id, 255])
+            }
+            Overlay([r, g, b], [enabled @ 0..=1, 0, effect @ 0..=4]) => {
+                protocol::frame(0xef, &[1, r, g, b, 0, 0, enabled, 0, effect])
+            }
+            Light(data)
+                if data[0] == 0x20
+                    && matches!((data[1], data[6]), (1, 1..=10) | (3, 255))
+                    && (20..=100).contains(&data[5]) =>
+            {
+                protocol::frame(0x6b, &data)
+            }
+            _ => return Err(Fault::Invalid),
+        }
+        .map_err(|_| Fault::Invalid)
+    }
+}
+
+pub(super) trait Device {
+    fn request(&mut self, command: Command<'_>) -> Result<Vec<u8>, Fault>;
+    fn settle(&self, _ms: u64) {}
 }
 
 fn fault(code: u32) -> Fault {
@@ -110,8 +168,7 @@ fn device_path() -> Result<Vec<u16>, Fault> {
     Err(Fault::Io)
 }
 
-fn open() -> Result<OwnedHandle, Fault> {
-    let path = device_path()?;
+fn open(path: &[u16]) -> Result<OwnedHandle, Fault> {
     // SAFETY: path is NUL-terminated. OPEN_EXISTING creates no device, and
     // the successful handle is transferred to exactly one RAII owner.
     let file = unsafe {
@@ -164,13 +221,16 @@ fn open() -> Result<OwnedHandle, Fault> {
     Ok(file)
 }
 
-// No generic outbound data: the only possible writes are the three empty queries.
-fn transfer(file: &OwnedHandle, send: Option<Query>, deadline: Instant) -> Result<Report, Fault> {
+fn transfer(
+    file: &OwnedHandle,
+    send: Option<Command<'_>>,
+    deadline: Instant,
+) -> Result<Report, Fault> {
     if Instant::now() >= deadline {
         return Err(Fault::Timeout);
     }
     let mut bytes = match send {
-        Some(op) => protocol::frame(op as u8, &[]).map_err(|_| Fault::Invalid)?,
+        Some(command) => command.report()?,
         None => [0; 64],
     };
     let handle = file.as_raw_handle();
@@ -225,25 +285,55 @@ fn transfer(file: &OwnedHandle, send: Option<Query>, deadline: Instant) -> Resul
     Ok(bytes)
 }
 
-fn query(file: &OwnedHandle, op: Query, deadline: Instant) -> Result<Vec<u8>, Fault> {
-    transfer(file, Some(op), deadline)?;
-    // A shared HID collection can also receive responses for another app.
-    // Reject stale operations, bad lengths and bad checksums under one deadline.
-    for _ in 0..32 {
-        let reply = transfer(file, None, deadline)?;
-        if let Ok(data) = protocol::decode(op as u8, &reply) {
-            return Ok(data.to_vec());
-        }
-    }
-    Err(Fault::Invalid)
+pub(super) struct Session {
+    pub(super) path: Vec<u16>,
+    file: OwnedHandle,
+    deadline: Instant,
 }
 
+impl Session {
+    pub(super) fn connect() -> Result<Self, Fault> {
+        let path = device_path()?;
+        let file = open(&path)?;
+        Ok(Self {
+            path,
+            file,
+            deadline: Instant::now() + Duration::from_millis(1500),
+        })
+    }
+}
+
+impl Device for Session {
+    fn settle(&self, ms: u64) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+    fn request(&mut self, command: Command<'_>) -> Result<Vec<u8>, Fault> {
+        let file = &self.file;
+        let deadline = self.deadline;
+        let op = transfer(file, Some(command), deadline)?[3];
+        // EF settings have no acknowledgement. The controller verifies via EE.
+        if op == 0xef {
+            return Ok(Vec::new());
+        }
+        // A shared HID collection can also receive responses for another app.
+        // Reject stale operations, bad lengths and bad checksums under one deadline.
+        for _ in 0..32 {
+            let reply = transfer(file, None, deadline)?;
+            if let Ok(data) = protocol::decode(op, &reply) {
+                if matches!(command,Command::Text(channel) if data.first()!=Some(&channel)) {
+                    continue;
+                }
+                return Ok(data.to_vec());
+            }
+        }
+        Err(Fault::Invalid)
+    }
+}
 pub(super) fn read() -> Result<Snapshot, Fault> {
-    let file = open()?;
-    let deadline = Instant::now() + Duration::from_millis(1500);
-    let screen = query(&file, Query::Screen, deadline)?;
-    let lamp = query(&file, Query::Lamp, deadline)?;
-    let volume = query(&file, Query::Volume, deadline)?;
+    let mut device = Session::connect()?;
+    let screen = device.request(Command::Screen)?;
+    let lamp = device.request(Command::Lamp)?;
+    let volume = device.request(Command::Volume)?;
     Snapshot::parse(&screen, &lamp, &volume)
 }
 

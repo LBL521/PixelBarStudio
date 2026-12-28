@@ -38,10 +38,10 @@ jobs:
       - name: Stage the Windows package
         run: |
           New-Item -ItemType Directory -Path package
-          Copy-Item rust/target/release/pixelbar-sim.exe,rust/target/release/pixelbar-probe.exe,rust/target/release/pixelbar-tray.exe,rust/demo.cmd,rust/status.cmd,rust/WINDOWS-LICENSE.md,rust/README.md,LICENSE,NOTICE.md,THIRD_PARTY.txt,双语分页示例.lrc -Destination package
+          Copy-Item rust/target/release/pixelbar-sim.exe,rust/target/release/pixelbar-probe.exe,rust/target/release/pixelbar-tray.exe,rust/demo.cmd,rust/status.cmd,rust/smart.cmd,rust/DEPENDENCY-LICENSES.txt,rust/WINDOWS-LICENSE.md,rust/README.md,LICENSE,NOTICE.md,THIRD_PARTY.txt,双语分页示例.lrc -Destination package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: PixelBar-Rust-Alpha2-windows-x64
+          name: PixelBar-Rust-Alpha3-windows-x64
           path: package/
           if-no-files-found: error
           retention-days: 14

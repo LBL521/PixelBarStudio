@@ -1,5 +1,8 @@
 //! Native Windows notification icon. All window and shell calls stay on the UI thread.
-use pixelbar_core::monitor::Status;
+use crate::{
+    app::Panel as Status,
+    settings::{self, Mode},
+};
 use std::{
     cell::{Cell, RefCell},
     ptr::{null, null_mut},
@@ -179,11 +182,78 @@ impl Tray {
         self.modal.set(false);
     }
 
+    fn command(&self, id: i32) {
+        let mut c = self.snapshot().config;
+        if let Some(mode) = match id {
+            10 => Some(Mode::Smart),
+            11 => Some(Mode::Music),
+            12 => Some(Mode::Codex),
+            13 => Some(Mode::Text),
+            14 => Some(Mode::Monitor),
+            _ => None,
+        } {
+            self.status
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .select(mode);
+        } else {
+            // Copy only explicitly edited preferences. Command-line overrides are temporary.
+            let mut saved = settings::load();
+            match id {
+                15 => {
+                    let Some(words) = crate::editor::edit(self.hwnd, c.words.clone()) else {
+                        return;
+                    };
+                    saved.words = words.clone();
+                    c.words = words;
+                }
+                16 => {
+                    c.online = !c.online;
+                    saved.online = c.online;
+                }
+                17 => {
+                    c.translation = !c.translation;
+                    saved.translation = c.translation;
+                }
+                18 => {
+                    c.lamp = !c.lamp;
+                    saved.lamp = c.lamp;
+                }
+                21..=25 => {
+                    c.level = ((id - 20) * 20) as u8;
+                    c.lamp = true;
+                    saved.level = c.level;
+                    saved.lamp = true;
+                }
+                _ => return,
+            }
+            if saved.save().is_err() {
+                // SAFETY: both strings are static and the owner lives on the current thread.
+                unsafe {
+                    MessageBoxW(
+                        self.hwnd,
+                        w!("无法保存设置。此次更改仅在本次运行有效。"),
+                        w!("PixelBar"),
+                        MB_ICONWARNING,
+                    );
+                }
+            }
+            let mut p = self.status.lock().unwrap_or_else(|e| e.into_inner());
+            c.mode = p.config.mode;
+            p.config = c;
+        }
+        let _ = self.refresh.try_send(());
+        self.update();
+    }
+
     fn menu(&self) {
         if self.closed.get() || self.modal.replace(true) {
             return;
         }
-        let label = if self.snapshot().connected() {
+        let snapshot = self.snapshot();
+        let config = &snapshot.config;
+        let checked = |on: bool| if on { MF_CHECKED } else { MF_STRING };
+        let label = if snapshot.connected() {
             w!("Halo A160    ·    已连接")
         } else {
             w!("Halo A160    ·    等待连接")
@@ -196,10 +266,72 @@ impl Tray {
             if !menu.is_null() {
                 AppendMenuW(menu, MF_GRAYED | MF_STRING, 0, label);
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
+                let caption: Vec<u16> = snapshot.note.encode_utf16().chain([0]).collect();
+                AppendMenuW(menu, MF_GRAYED, 0, caption.as_ptr());
+                AppendMenuW(
+                    menu,
+                    checked(config.mode == Mode::Smart),
+                    10,
+                    w!("智能场景(&A)"),
+                );
+                AppendMenuW(
+                    menu,
+                    checked(config.mode == Mode::Music),
+                    11,
+                    w!("网易云歌词(&M)"),
+                );
+                AppendMenuW(
+                    menu,
+                    checked(config.mode == Mode::Codex),
+                    12,
+                    w!("Codex 联动(&C)"),
+                );
+                AppendMenuW(
+                    menu,
+                    checked(config.mode == Mode::Text),
+                    13,
+                    w!("自定义文字(&T)"),
+                );
+                AppendMenuW(
+                    menu,
+                    checked(config.mode == Mode::Monitor),
+                    14,
+                    w!("停止并恢复 · 只读监视(&O)"),
+                );
+                AppendMenuW(menu, MF_SEPARATOR, 0, null());
+                AppendMenuW(menu, MF_STRING, 15, w!("编辑文字与 Codex 状态…(&E)"));
+                AppendMenuW(
+                    menu,
+                    checked(config.online),
+                    16,
+                    w!("允许按歌曲 ID 联网匹配歌词"),
+                );
+                AppendMenuW(menu, checked(config.translation), 17, w!("优先显示译文"));
+                let lights = CreatePopupMenu();
+                if !lights.is_null() {
+                    AppendMenuW(lights, checked(config.lamp), 18, w!("跟随任务、切歌和歌词"));
+                    AppendMenuW(lights, MF_SEPARATOR, 0, null());
+                    for (i, label) in [w!("20%"), w!("40%"), w!("60%"), w!("80%"), w!("100%")]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        AppendMenuW(
+                            lights,
+                            checked(config.lamp && config.level == (i as u8 + 1) * 20),
+                            21 + i,
+                            label,
+                        );
+                    }
+                    if AppendMenuW(menu, MF_POPUP, lights as usize, w!("氛围灯与亮度(&L)")) == 0
+                    {
+                        DestroyMenu(lights);
+                    }
+                }
+                AppendMenuW(menu, MF_SEPARATOR, 0, null());
                 AppendMenuW(menu, MF_STRING, 1, w!("查看设备状态(&S)"));
                 AppendMenuW(menu, MF_STRING, 2, w!("立即刷新(&R)"));
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
-                AppendMenuW(menu, MF_STRING, 3, w!("退出 Rust 监视器(&X)"));
+                AppendMenuW(menu, MF_STRING, 3, w!("恢复并退出 Rust(&X)"));
                 if GetCursorPos(&mut p) != 0 {
                     SetForegroundWindow(self.hwnd);
                     let choice = TrackPopupMenu(
@@ -217,6 +349,10 @@ impl Tray {
                             1 => DETAILS,
                             2 => REFRESH,
                             3 => WM_CLOSE,
+                            10..=25 => {
+                                self.command(choice);
+                                WM_NULL
+                            }
                             _ => WM_NULL,
                         };
                         if command != WM_NULL {
@@ -235,6 +371,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     let tray = TRAY.with(|cell| cell.borrow().clone());
     if let Some(ui) = tray.filter(|ui| ui.hwnd == hwnd) {
         match msg {
+            WM_ENDSESSION if wp != 0 => {
+                // SAFETY: close on the owning UI thread so the worker can restore the device.
+                unsafe {
+                    DestroyWindow(hwnd);
+                }
+            }
             WM_DESTROY => {
                 ui.closed.set(true);
                 // SAFETY: HWND is still valid during WM_DESTROY. Kill both

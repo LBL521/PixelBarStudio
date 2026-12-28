@@ -177,7 +177,7 @@ impl Status {
             ),
         };
         format!(
-            "{first}\n\n读取成功    {} / {} 次\n通信恢复    {} 次\n仅读取状态，不更改音箱设置。",
+            "{first}\n\n读取成功    {} / {} 次\n通信恢复    {} 次",
             self.successes, self.attempts, self.recoveries
         )
     }

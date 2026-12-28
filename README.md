@@ -1,5 +1,7 @@
 # PixelBar Studio 2.2
 
+> 本开发分支另含 [Rust 3.0 Alpha 3 托盘版](rust/README.md)，可临时接管 A160。下文介绍 2.2 正式版。
+
 Windows 上的花再 Halo PixelBar A160 桌面控制台。空闲时显示像素壁纸，网易云播放时用音箱自带的换句动画显示歌词，Codex 工作时可以显示任务状态。屏幕内容和氛围灯可以分别设置。
 
 [下载 Windows x64 便携版](https://github.com/LBL521/PixelBarStudio/releases/latest) · [MIT 许可证](LICENSE) · [操作手册](V2/README.md) · [稳定性与内存复测](V2/memory-check/README.md)

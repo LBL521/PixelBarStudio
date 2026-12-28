@@ -3,6 +3,7 @@
 use std::process::ExitCode;
 
 #[cfg(windows)]
+#[allow(dead_code, unused_imports)]
 mod device;
 
 fn main() -> ExitCode {

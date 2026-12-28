@@ -1,6 +1,12 @@
 # Windows bindings
 
-The Windows binaries use Microsoft windows-sys 0.60.2, windows-targets 0.53.5 and the corresponding target libraries from [windows-rs](https://github.com/microsoft/windows-rs). We use these components under the MIT license below.
+PixelBar uses Microsoft's [windows-rs](https://github.com/microsoft/windows-rs)
+crates under the MIT license. These include `windows` 0.58.0, `windows-sys` 0.60.2,
+`windows-targets` 0.52.6 and 0.53.5, and their supporting crates and target
+libraries.
+
+[The dependency notice file](DEPENDENCY-LICENSES.txt) lists all locked crate versions
+and includes their licenses and attributions.
 
     MIT License
 
