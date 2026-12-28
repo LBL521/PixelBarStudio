@@ -1,0 +1,23 @@
+[package]
+name = "pixelbar-core"
+version = "3.0.0-alpha.1"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+license = "MIT"
+description = "Offline A160 protocol and scene simulator for PixelBar Studio"
+
+[[bin]]
+name = "pixelbar-sim"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.dev]
+debug = 1
+incremental = false
