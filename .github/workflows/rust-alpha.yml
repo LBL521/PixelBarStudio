@@ -1,4 +1,4 @@
-name: PixelBar Rust offline checks
+name: PixelBar Rust Windows build
 on:
   push:
     branches: [dev/rust-alpha]
@@ -24,12 +24,13 @@ jobs:
         working-directory: rust
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          cargo fetch --locked --target x86_64-pc-windows-msvc
           cargo fmt --check
           cargo clippy --locked --offline --all-targets -- -D warnings
           cargo test --offline --locked
       - name: Compare with the original C# implementation without USB
         run: ./rust/check.ps1
-      - name: Build the simulator
+      - name: Build tray, probe and simulator
         working-directory: rust
         run: cargo build --offline --locked --release
       - name: Smoke test the portable executable
@@ -37,10 +38,10 @@ jobs:
       - name: Stage the Windows package
         run: |
           New-Item -ItemType Directory -Path package
-          Copy-Item rust/target/release/pixelbar-sim.exe,rust/demo.cmd,rust/README.md,LICENSE,NOTICE.md,THIRD_PARTY.txt,双语分页示例.lrc -Destination package
+          Copy-Item rust/target/release/pixelbar-sim.exe,rust/target/release/pixelbar-probe.exe,rust/target/release/pixelbar-tray.exe,rust/demo.cmd,rust/status.cmd,rust/WINDOWS-LICENSE.md,rust/README.md,LICENSE,NOTICE.md,THIRD_PARTY.txt,双语分页示例.lrc -Destination package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: PixelBar-Rust-Alpha-windows-x64
+          name: PixelBar-Rust-Alpha2-windows-x64
           path: package/
           if-no-files-found: error
           retention-days: 14

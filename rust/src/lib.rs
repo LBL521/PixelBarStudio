@@ -3,6 +3,7 @@
 
 pub mod lrc;
 pub mod lyrics;
+pub mod monitor;
 pub mod preview;
 pub mod protocol;
 pub mod scene;
